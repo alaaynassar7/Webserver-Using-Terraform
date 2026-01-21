@@ -1,0 +1,144 @@
+- name: Configure Web Server for Alaa
+  hosts: localhost
+  connection: local
+  become: yes
+
+  tasks:
+    #  Update and install dependencies
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+        force_apt_get: yes
+
+    - name: Install Nginx
+      apt:
+        name: nginx
+        state: present
+
+    - name: Install OpenSSL
+      apt:
+        name: openssl
+        state: present
+
+    # Generate Self-Signed SSL Certificate
+    - name: Generate Self-Signed SSL Certificate
+      command: >
+        openssl req -x509 -nodes -days 365 -newkey rsa:2048
+        -keyout /etc/ssl/private/nginx-selfsigned.key
+        -out /etc/ssl/certs/nginx-selfsigned.crt
+        -subj "/C=EG/ST=Giza/L=Cairo/O=DevOps/CN=localhost"
+      args:
+        creates: /etc/ssl/certs/nginx-selfsigned.crt
+
+    # Configure Nginx for HTTPS
+    - name: Configure Nginx for HTTPS
+      copy:
+        dest: /etc/nginx/sites-available/default
+        content: |
+          server {
+              listen 80 default_server;
+              listen 443 ssl default_server;
+
+              ssl_certificate /etc/ssl/certs/nginx-selfsigned.crt;
+              ssl_certificate_key /etc/ssl/private/nginx-selfsigned.key;
+
+              root /var/www/html;
+              index index.html index.htm;
+
+              server_name _;
+
+              location / {
+                  try_files $uri $uri/ =404;
+              }
+          }
+      notify: Restart Nginx
+
+    #  Start Nginx
+    - name: Ensure Nginx is started and enabled
+      service:
+        name: nginx
+        state: started
+        enabled: yes
+
+    #  Create custom HTML page
+    - name: Create Stylish Welcome Page
+      copy:
+        dest: /var/www/html/index.html
+        content: |
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="UTF-8">
+            <title>Welcome to Alaa's Web Server</title>
+            <style>
+              body {
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                margin: 0;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                height: 100vh;
+                color: #fff;
+              }
+              .container {
+                display: flex;
+                align-items: center;
+                background: rgba(0,0,0,0.2);
+                padding: 30px;
+                border-radius: 15px;
+                box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+                max-width: 900px;
+              }
+              .text {
+                flex: 1;
+                padding-right: 20px;
+              }
+              h1 {
+                font-size: 32px;
+                margin-bottom: 10px;
+              }
+              p {
+                font-size: 18px;
+                margin-bottom: 15px;
+              }
+              .btn {
+                display: inline-block;
+                background: #ff5a5f;
+                color: white;
+                padding: 10px 20px;
+                border-radius: 25px;
+                text-decoration: none;
+                font-weight: bold;
+                margin-top: 10px;
+              }
+              .image {
+                flex: 1;
+              }
+              .image img {
+                max-width: 100%;
+                border-radius: 12px;
+              }
+            </style>
+          </head>
+          <body>
+            <div class="container">
+              <div class="text">
+                <h1>Hello from Alaa's Web Server!</h1>
+                <p>Welcome to my auto-deployed web server using Terraform, Ansible, and Ubuntu!</p>
+                <p><strong>About the Project:</strong><br>
+                This server is automatically launched in the cloud using Terraform for provisioning and Ansible for configuration. The underlying system runs on Ubuntu, providing a stable and secure environment for deployment.</p>
+                <a href="#" class="btn">Explore More »</a>
+              </div>
+              <div class="image">
+                <img src="https://www.nestavera.com/assets/page%20not%20found.svg" alt="Decorative">
+              </div>
+            </div>
+          </body>
+          </html>
+
+  handlers:
+    - name: Restart Nginx
+      service:
+        name: nginx
+        state: restarted
